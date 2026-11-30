@@ -27,7 +27,8 @@
         </service>
 
         <!-- Starts the screensaver (the list) now: what the star shortcut and the card on cleanyourtv's Home open.
-             No screen of its own, so a translucent theme: nothing flashes before the screensaver. -->
+             Translucent, so nothing flashes before the screensaver; where Android has no way to start it (Android 14
+             on Google TV) it shows the list itself. -->
         <activity
             android:name=".TvListActivity"
             android:exported="true"
