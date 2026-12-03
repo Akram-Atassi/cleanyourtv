@@ -99,7 +99,7 @@ TV_HOST=192.168.1.50 addons/tv-list/build-and-install.sh --uninstall
 
 ## Look
 
-Top right: the greeting by name, then the time in Arabic numerals (٩:١٥ م) and the date. At the foot of the right column, Now playing (song, artist, album art) while music plays on the TV, and On this day otherwise.
+Top right: the greeting by name, then the time in Arabic numerals (٩:١٥ م) and the date. At the foot of the right column, On this day.
 
 
 Paintings from the Art Institute of Chicago's public-domain collection fill the background, one at a time, crossfading every 45 seconds, never repeating until every one in the pool (up to 120, two new pages of the collection a week) has shown; the caption names the artist and the work. A dark scrim and a soft shadow keep the type readable over them, with a fine grain on top. Tasks and events are set in [Fraunces](https://github.com/undercasetype/Fraunces) (bundled in `app/src/main/assets/fonts`, SIL Open Font License, `OFL-Fraunces.txt` beside it), labels in Roboto, the greeting and the clock in Noto Naskh Arabic. Today is a timeline: an event leaves the minute it ends, the one on shows Now and the next one's time is in sand. Nothing is ever cut short with an ellipsis: text wraps, the list shrinks its type and then pages. Five events fill the left side, so they take a screen of their own, in turn with the to-do list; any beyond five sit above the list.
@@ -109,7 +109,6 @@ Paintings from the Art Institute of Chicago's public-domain collection fill the 
 | Permission | Why |
 |---|---|
 | `INTERNET` | To read your sheet from `docs.google.com`, the Lakers' schedule from ESPN and On this day from Wikipedia, over HTTPS, while the list is on screen. |
-| Notification access (`MediaListener`) | Only to see what is playing on the TV (Spotify and the like) for Now playing. `setup.sh` allows it with `cmd notification allow_listener`; no notification is ever read, and without it the list simply shows no Now playing. |
 
 That is all. What goes out is a plain GET for each tab, with the user agent `cleanyourtv-tvlist/1.0`; Google sees the
 TV's IP address, as with any visit. No account, no telemetry, no ads, no background service, no location. The sheet

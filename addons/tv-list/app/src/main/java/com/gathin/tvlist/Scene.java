@@ -84,13 +84,6 @@ final class Scene {
     private final TextView credit;
     private final TextView clock;
     private final TextView date;
-    private final LinearLayout mediaBox;
-    private final TextView mediaTitle;
-    private final TextView mediaArtist;
-    private final android.widget.ImageView mediaArt;
-    private android.media.session.MediaSessionManager sessions;
-    private android.media.session.MediaController playing;
-    private boolean mediaShowing;
     private final TextView birthdays;
     private final LinearLayout countdowns;
     private LinearLayout rightColumn;
@@ -280,41 +273,6 @@ final class Scene {
         historyText.setGravity(Gravity.RIGHT);
         historyText.setLineSpacing(0, 1.1f);
         historyBox.addView(historyText, margins(dp(4), 0));
-        // Now playing, in the history's place while music plays: song and artist, the album art at the edge.
-        mediaBox = new LinearLayout(context);
-        mediaBox.setOrientation(LinearLayout.HORIZONTAL);
-        mediaBox.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        mediaBox.setVisibility(View.GONE);
-        right.addView(mediaBox, margins(dp(18), 0));
-        LinearLayout mediaText = new LinearLayout(context);
-        mediaText.setOrientation(LinearLayout.VERTICAL);
-        mediaText.setGravity(Gravity.RIGHT);
-        mediaBox.addView(mediaText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView mediaLabel = label(context.getString(R.string.now_playing));
-        mediaLabel.setGravity(Gravity.RIGHT);
-        mediaText.addView(mediaLabel, margins(0, 0));
-        mediaTitle = text(20, INK, body);
-        mediaTitle.setMaxLines(2);
-        mediaTitle.setEllipsize(null);
-        mediaTitle.setGravity(Gravity.RIGHT);
-        mediaText.addView(mediaTitle, margins(dp(6), 0));
-        mediaArtist = text(15, MUTED, bodyItalic);
-        mediaArtist.setMaxLines(2);
-        mediaArtist.setEllipsize(null);
-        mediaArtist.setGravity(Gravity.RIGHT);
-        mediaText.addView(mediaArtist, margins(dp(2), 0));
-        mediaArt = new android.widget.ImageView(context);
-        mediaArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        mediaArt.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, android.graphics.Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(6));
-            }
-        });
-        mediaArt.setClipToOutline(true);
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(dp(68), dp(68));
-        ap.setMarginStart(dp(16));
-        mediaBox.addView(mediaArt, ap);
 
         status = text(14, RED, sans);
         status.setMaxLines(3);
@@ -339,7 +297,6 @@ final class Scene {
         }
         tick();
         clockTick();
-        startMedia();
         backdrop.setPictures(Backdrop.pictures(dir));
         backdrop.start();
     }
@@ -349,7 +306,6 @@ final class Scene {
         handler.removeCallbacksAndMessages(null);
         stage.animate().cancel();
         historyBox.animate().cancel();
-        stopMedia();
         backdrop.stop();
         if (executor != null) executor.shutdownNow();
         executor = null;
@@ -496,9 +452,9 @@ final class Scene {
     }
 
     /**
-     * When the right column holds more than it has room for (a birthday, three countdowns, the game and a song),
+     * When the right column holds more than it has room for (a birthday, three countdowns and the game),
      * the least needed goes first: the countdowns, latest first, then On this day. The greeting, clock, date,
-     * birthdays, the game and Now playing always stay.
+     * birthdays and the game always stay.
      */
     private void fitRight() {
         LinearLayout col = rightColumn;
@@ -551,103 +507,6 @@ final class Scene {
         return arabicDigits(h) + ":" + arabicDigits(minute / 10) + arabicDigits(minute % 10);
     }
 
-    private final android.media.session.MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged =
-            controllers -> pickPlaying();
-
-    private final android.media.session.MediaController.Callback playingChanged =
-            new android.media.session.MediaController.Callback() {
-                @Override
-                public void onPlaybackStateChanged(android.media.session.PlaybackState state) {
-                    pickPlaying();
-                }
-
-                @Override
-                public void onMetadataChanged(android.media.MediaMetadata metadata) {
-                    showMedia();
-                }
-
-                @Override
-                public void onSessionDestroyed() {
-                    pickPlaying();
-                }
-            };
-
-    /**
-     * What is playing on the TV (Spotify, YouTube Music, a cast): Android's active media sessions, which it hands
-     * only to an app whose notification listener the owner allowed. Without that, the box simply never shows.
-     */
-    private void startMedia() {
-        sessions = context.getSystemService(android.media.session.MediaSessionManager.class);
-        if (sessions == null) return;
-        try {
-            sessions.addOnActiveSessionsChangedListener(sessionsChanged, listener(), handler);
-            pickPlaying();
-        } catch (SecurityException e) {
-            Log.i("TvList", "now playing: notification access not allowed");
-            sessions = null;
-        }
-    }
-
-    private void stopMedia() {
-        if (sessions != null) sessions.removeOnActiveSessionsChangedListener(sessionsChanged);
-        if (playing != null) playing.unregisterCallback(playingChanged);
-        playing = null;
-        sessions = null;
-    }
-
-    private android.content.ComponentName listener() {
-        return new android.content.ComponentName(context, MediaListener.class);
-    }
-
-    /** Follows the session that is playing; when none is, the box goes and the history comes back. */
-    private void pickPlaying() {
-        if (sessions == null || !running) return;
-        android.media.session.MediaController found = null;
-        try {
-            for (android.media.session.MediaController c : sessions.getActiveSessions(listener())) {
-                android.media.session.PlaybackState st = c.getPlaybackState();
-                if (st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING) {
-                    found = c;
-                    break;
-                }
-            }
-        } catch (SecurityException e) {
-            found = null;
-        }
-        if (playing != null && (found == null || !playing.getSessionToken().equals(found.getSessionToken()))) {
-            playing.unregisterCallback(playingChanged);
-            playing = null;
-        }
-        if (found != null && playing == null) {
-            playing = found;
-            playing.registerCallback(playingChanged, handler);
-        }
-        showMedia();
-    }
-
-    private void showMedia() {
-        android.media.MediaMetadata meta = playing == null ? null : playing.getMetadata();
-        android.media.session.PlaybackState st = playing == null ? null : playing.getPlaybackState();
-        boolean on = meta != null && st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING;
-        String title = on ? meta.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) : null;
-        on = on && title != null && !title.isEmpty();
-        mediaShowing = on;
-        mediaBox.setVisibility(on ? View.VISIBLE : View.GONE);
-        historyBox.setVisibility(!on && !history.isEmpty() ? View.VISIBLE : View.GONE);
-        if (!on) return;
-        String artist = meta.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST);
-        if (artist == null || artist.isEmpty()) {
-            artist = meta.getString(android.media.MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
-        }
-        mediaTitle.setText(title);
-        mediaArtist.setText(artist == null ? "" : italic(artist));
-        android.graphics.Bitmap art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART);
-        if (art == null) art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART);
-        if (art == null) art = meta.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-        mediaArt.setImageBitmap(art);
-        mediaArt.setVisibility(art == null ? View.GONE : View.VISIBLE);
-    }
-
     /** Today's events in history, from the cache; the box hides when there are none (yet). */
     private void showHistory() {
         history = History.load(dir, LocalDate.now());
@@ -664,7 +523,7 @@ final class Scene {
         } else if (running) {
             handler.post(this::showHistory);   // not laid out yet
         }
-        historyBox.setVisibility(history.isEmpty() || mediaShowing ? View.GONE : View.VISIBLE);
+        historyBox.setVisibility(history.isEmpty() ? View.GONE : View.VISIBLE);
         if (history.isEmpty()) return;
         historyIndex = historyIndex % history.size();
         showHistoryEvent(false);
@@ -945,7 +804,7 @@ final class Scene {
 
     /*
      * Text on the right sits flush with the right edge whatever its language: Gravity.END means the end of the
-     * text's own direction, the left edge for an Arabic song title, so the right column uses Gravity.RIGHT.
+     * text's own direction, the left edge for an Arabic name, so the right column uses Gravity.RIGHT.
      */
 
     /** Small grey capitals, widely spaced: every label on this screen. */
