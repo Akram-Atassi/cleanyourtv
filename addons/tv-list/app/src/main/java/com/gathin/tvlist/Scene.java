@@ -38,7 +38,8 @@ import java.util.concurrent.Executors;
  * type, one grey for everything secondary, and red only for a birthday. No boxes: each section is a small label over
  * a hairline rule. Tasks and events are set in a serif, labels and times in Roboto with even-width digits, the
  * greeting in Naskh. On the left today's events (gone when there are none) and the to-do list, every open task shown:
- * one column when they fit, two in smaller type when not, and pages past that (the arrows flip them). On the right,
+ * one column when they fit, two in smaller type when not, and pages past that (the arrows flip them). Five events
+ * leave the list no room, so they take a screen of their own, in turn with the list's. On the right,
  * flush right like the Arabic above them: the greeting, birthdays, countdowns as big numerals, and the Lakers' next
  * game with where to watch it. The sheet is read on every start and each minute while it shows. The whole picture
  * drifts a few dp, very slowly, against burn-in.
@@ -54,6 +55,8 @@ final class Scene {
     private static final int NOW = 0, NEXT = 1, UPCOMING = 2;
     private static final long RETRY_MS = 60_000L;
     private static final long PAGE_MS = 12_000L;
+    /** This many events fill the left side: they get a screen to themselves, and only the rest share the list's. */
+    private static final int EVENTS_PER_SCREEN = 5;
     private static final int SHIFT_DP = 6;
     private static final int SHIFT_STEPS = 8;
     private static final long SHIFT_EVERY_MS = 2 * 60_000L;
@@ -108,6 +111,9 @@ final class Scene {
     private int shiftStep;
     private int todoPage;
     private int todoPages = 1;
+    /** Screens of events alone, shown before the to-do pages; {@link #eventScreen} equals it on the to-do pages. */
+    private int eventScreens;
+    private int eventScreen;
     private ExecutorService executor;
 
     private final Runnable refresh = this::refresh;
@@ -349,10 +355,18 @@ final class Scene {
         executor = null;
     }
 
-    /** Flips the to-do pages by {@code delta}; false when there is only one page, so the key can do something else. */
+    /**
+     * Flips the screens by {@code delta}, full screens of events first and then the to-do pages; false when there is
+     * only one, so the key can do something else.
+     */
     boolean page(int delta) {
-        if (todoPages <= 1) return false;
-        todoPage = ((todoPage + delta) % todoPages + todoPages) % todoPages;
+        int screens = eventScreens + todoPages;
+        if (screens <= 1) return false;
+        int at = eventScreen < eventScreens ? eventScreen : eventScreens + todoPage;
+        at = Math.floorMod(at + delta, screens);
+        eventScreen = Math.min(at, eventScreens);
+        todoPage = Math.max(0, at - eventScreens);
+        showToday();
         fillTodos();
         return true;
     }
@@ -443,13 +457,14 @@ final class Scene {
 
     /**
      * Today's events as a timeline, checked every minute: an event leaves the list the minute it ends (classes
-     * included), the one on now shows "Now", and the next one's time is in sand. Gone when nothing is left.
+     * included), the one on now shows "Now", and the next one's time is in sand. Gone when nothing is left. Every full
+     * {@link #EVENTS_PER_SCREEN} get a screen without the to-do list; what is left over goes above the list.
      */
     private void showToday() {
         java.time.LocalTime now = java.time.LocalTime.now();
         clear(events);
         boolean nextFound = false;
-        int shown = 0;
+        List<View> rows = new ArrayList<>();
         for (Lists.Item item : todayItems) {
             java.time.LocalTime start = Lists.time(item.detail);
             java.time.LocalTime end = Lists.time(item.end);
@@ -463,10 +478,18 @@ final class Scene {
                 state = NEXT;
                 nextFound = true;
             }
-            events.addView(eventRow(item, state), margins(dp(8), 0));
-            shown++;
+            rows.add(eventRow(item, state));
         }
-        boolean any = shown > 0;
+        int screensBefore = eventScreens;
+        eventScreens = rows.size() / EVENTS_PER_SCREEN;
+        eventScreen = Math.min(eventScreen, eventScreens);
+        int from = eventScreen * EVENTS_PER_SCREEN;
+        for (View row : rows.subList(from, Math.min(rows.size(), from + EVENTS_PER_SCREEN))) {
+            events.addView(row, margins(dp(8), 0));
+        }
+        boolean any = from < rows.size();
+        todos.setVisibility(eventScreen < eventScreens ? View.GONE : View.VISIBLE);
+        if (eventScreens != screensBefore) handler.post(relayout);   // an event ended: the list may be back
         events.setVisibility(any ? View.VISIBLE : View.GONE);
         ((LinearLayout.LayoutParams) todos.getLayoutParams()).topMargin = any ? dp(26) : 0;
         todos.requestLayout();
@@ -782,6 +805,8 @@ final class Scene {
     private void fillTodos() {
         handler.removeCallbacks(nextPage);
         handler.removeCallbacks(relayout);
+        if (eventScreens > 0) handler.postDelayed(nextPage, PAGE_MS);
+        if (eventScreen < eventScreens) return;   // the events have this screen
         TextView title = (TextView) todos.getChildAt(0);
         clear(todos);
         List<Lists.Item> open = new ArrayList<>();
@@ -834,6 +859,7 @@ final class Scene {
         if (todoPages > 1) {
             title.setText(context.getString(R.string.todo_heading_paged, context.getString(R.string.todo_heading),
                     todoPage + 1, todoPages));
+            handler.removeCallbacks(nextPage);
             handler.postDelayed(nextPage, PAGE_MS);
         }
         todos.addView(grid(shown, from, chosen), margins(dp(8), 0));
