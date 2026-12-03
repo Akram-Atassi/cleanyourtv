@@ -228,7 +228,7 @@ final class Scene {
         right.addView(timeBand, margins(dp(4), 0));
         date = text(18, MUTED, bodyItalic);
         date.setGravity(Gravity.RIGHT);
-        right.addView(date, margins(dp(2), 0));
+        right.addView(date, margins(-dp(10), 0));   // into the empty band Naskh leaves under its digits
 
         // Today's birthdays, in red, right under the date; gone on other days.
         birthdays = text(20, RED, bodyItalic);
@@ -242,19 +242,20 @@ final class Scene {
         right.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1f));
         countdowns = new LinearLayout(context);
         countdowns.setOrientation(LinearLayout.VERTICAL);
+        countdowns.setClipChildren(false);
         right.addView(countdowns, margins(dp(18), 0));
         right.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1f));
 
         game = new LinearLayout(context);
         game.setOrientation(LinearLayout.VERTICAL);
-        right.addView(game, margins(dp(18), 0));
+        right.addView(game, margins(dp(14), 0));
 
         // At the foot: on this day in history, one event at a time, crossfading.
         historyBox = new LinearLayout(context);
         historyBox.setOrientation(LinearLayout.VERTICAL);
         historyBox.setGravity(Gravity.RIGHT);
         historyBox.setVisibility(View.GONE);
-        right.addView(historyBox, margins(dp(18), 0));
+        right.addView(historyBox, margins(dp(14), 0));
         LinearLayout historyHead = new LinearLayout(context);
         historyHead.setOrientation(LinearLayout.HORIZONTAL);
         historyHead.setGravity(Gravity.END | Gravity.BOTTOM);
@@ -562,6 +563,7 @@ final class Scene {
             line.setOrientation(LinearLayout.HORIZONTAL);
             line.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             line.setBaselineAligned(false);
+            line.setClipChildren(false);
             if (days > 1) {
                 TextView number = text(24, SAND, naskh);
                 number.setIncludeFontPadding(false);
@@ -569,6 +571,9 @@ final class Scene {
                 LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 np.setMarginEnd(dp(10));
+                // Naskh's line is much taller than its digits: let it overlap, so three countdowns fit.
+                np.topMargin = -dp(5);
+                np.bottomMargin = -dp(5);
                 line.addView(number, np);
             }
             TextView caption = text(16, MUTED, bodyItalic);
